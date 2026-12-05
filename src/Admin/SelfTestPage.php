@@ -112,11 +112,11 @@ class SelfTestPage {
         echo '<div class="kapl-debug-section">';
         echo '<h3>📁 File System Status</h3>';
         
-        $plugin_dir = \plugin_dir_path( dirname( dirname( __DIR__ ) ) . '/kiss-automated-pdf-linker-v3.php' );
+        $plugin_dir = defined( 'KAPL_PLUGIN_DIR' ) ? KAPL_PLUGIN_DIR : \plugin_dir_path( dirname( dirname( __DIR__ ) ) . '/kiss-automated-pdf-linker.php' );
         echo '<p><strong>Plugin Directory:</strong> ' . \esc_html( $plugin_dir ) . '</p>';
         
         $files_to_check = [
-            'kiss-automated-pdf-linker-v3.php' => 'Main Plugin File',
+            'kiss-automated-pdf-linker.php' => 'Main Plugin File',
             'vendor/autoload.php' => 'Autoloader',
             'src/Core/Plugin.php' => 'Core Plugin Class',
             'src/Admin/SelfTest.php' => 'SelfTest Class',

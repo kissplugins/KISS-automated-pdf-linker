@@ -31,15 +31,16 @@ class Logger {
     const LEVEL_ERROR = 'error';
 
     /**
-     * Write a debug message to the PHP error log when debugging is enabled.
+     * Write a message to the PHP error log when debugging is enabled or forced.
      *
      * @since 3.0.0
      * @param string $message Message to log.
      * @param string $level   Log level (debug, info, warn, error).
+     * @param bool   $force   Whether to bypass the debug_logging setting for critical operational errors.
      * @return void
      */
-    public function log( string $message, string $level = self::LEVEL_DEBUG ): void {
-        if ( ! $this->is_logging_enabled() ) {
+    public function log( string $message, string $level = self::LEVEL_DEBUG, bool $force = false ): void {
+        if ( ! $force && ! $this->is_logging_enabled() ) {
             return;
         }
 
@@ -81,10 +82,11 @@ class Logger {
      * Log error message.
      *
      * @param string $message Message to log.
+     * @param bool   $force   Whether to emit once even when debug_logging is disabled.
      * @return void
      */
-    public function error( string $message ): void {
-        $this->log( $message, self::LEVEL_ERROR );
+    public function error( string $message, bool $force = false ): void {
+        $this->log( $message, self::LEVEL_ERROR, $force );
     }
 
     /**
@@ -93,8 +95,12 @@ class Logger {
      * @return bool
      */
     private function is_logging_enabled(): bool {
-        $settings = get_option( self::SETTINGS_OPTION_NAME, [ 'debug_logging' => false ] );
-        return isset( $settings['debug_logging'] ) && $settings['debug_logging'];
+        if ( ! function_exists( 'get_option' ) ) {
+            return false;
+        }
+
+        $settings = \get_option( self::SETTINGS_OPTION_NAME, [ 'debug_logging' => false ] );
+        return isset( $settings['debug_logging'] ) && (bool) $settings['debug_logging'];
     }
 
     /**
@@ -105,9 +111,11 @@ class Logger {
      * @return string Formatted message.
      */
     private function format_message( string $message, string $level ): string {
-        $timestamp = current_time( 'Y-m-d H:i:s' );
+        $timestamp = function_exists( 'current_time' )
+            ? \current_time( 'Y-m-d H:i:s' )
+            : gmdate( 'Y-m-d H:i:s' );
         $level_upper = strtoupper( $level );
-        
+
         return sprintf( '[%s] KAPL %s: %s', $timestamp, $level_upper, $message );
     }
 }

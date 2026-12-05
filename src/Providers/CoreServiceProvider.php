@@ -59,7 +59,7 @@ class CoreServiceProvider extends ServiceProvider {
      * @return string Plugin file path.
      */
     private function getPluginFile(): string {
-        return \plugin_dir_path( dirname( dirname( __DIR__ ) ) ) . 'kiss-automated-pdf-linker-v3.php';
+        return defined( 'KAPL_PLUGIN_FILE' ) ? KAPL_PLUGIN_FILE : dirname( dirname( __DIR__ ) ) . '/kiss-automated-pdf-linker.php';
     }
 
     /**

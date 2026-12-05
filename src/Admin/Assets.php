@@ -53,7 +53,7 @@ class Assets {
      * @return void
      */
     private static function enqueue_admin_styles(): void {
-        $plugin_url = \plugin_dir_url( dirname( dirname( __DIR__ ) ) . '/kiss-automated-pdf-linker-v3.php' );
+        $plugin_url = defined( 'KAPL_PLUGIN_URL' ) ? KAPL_PLUGIN_URL : \plugin_dir_url( dirname( dirname( __DIR__ ) ) . '/kiss-automated-pdf-linker.php' );
 
         \wp_enqueue_style(
             'kapl-admin-styles',
@@ -114,7 +114,7 @@ class Assets {
         $handle    = 'kapl-admin-styles';
         $registered = isset($wp_styles->registered[$handle]) ? $wp_styles->registered[$handle] : null;
 
-        $plugin_dir = \plugin_dir_path( dirname( dirname( __DIR__ ) ) . '/kiss-automated-pdf-linker-v3.php' );
+        $plugin_dir = defined( 'KAPL_PLUGIN_DIR' ) ? KAPL_PLUGIN_DIR : \plugin_dir_path( dirname( dirname( __DIR__ ) ) . '/kiss-automated-pdf-linker.php' );
         $css_path   = $plugin_dir . 'assets/admin.css';
         $css_mtime  = file_exists($css_path) ? (int) filemtime($css_path) : 0;
 

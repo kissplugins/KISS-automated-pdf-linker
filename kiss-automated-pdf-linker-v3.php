@@ -1,127 +1,140 @@
 <?php
 /**
- * Plugin Name:       KISS Automated PDF Linker (PSR4)
- * Plugin URI:        https://github.com/kissplugins/KISS-automated-pdf-linker
- * Description:       Feature Branch Version - Scans selected upload directories for PDF files and provides a shortcode [kiss_pdf name="filename"] to link to them using fuzzy matching.
- * Version:           3.1.13
- * Requires at least: 5.2
- * Requires PHP:      7.4
- * Author:            KISS / Neochrome, Inc.
- * Author URI:        https://KISSplugins.com
- * License:           GPL v2 or later
- * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
- * Text Domain:       kiss-automated-pdf-linker
- * Domain Path:       /languages
- * GitHub Plugin URI: https://github.com/kissplugins/KISS-automated-pdf-linker
- * GitHub Branch: main
+ * Legacy v3 Entrypoint Compatibility Shim.
+ *
+ * Intentionally carries no WordPress plugin header so WP Admin -> Plugins lists
+ * only the canonical kiss-automated-pdf-linker.php entry. Sites that upgraded from
+ * an earlier v3.x install with the suffixed basename active automatically migrate
+ * their active plugin option(s) to the canonical basename before loading it.
+ *
+ * @package KissPlugins\AutomatedPdfLinker
+ * @since 3.1.13
  */
 
-// Exit if accessed directly to prevent direct execution.
 if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
-// Check for version conflicts
-if ( defined( 'KAPL_VERSION' ) && version_compare( KAPL_VERSION, '3.0.0', '<' ) ) {
-    add_action( 'admin_notices', function() {
-        echo '<div class="notice notice-error"><p>';
-        echo '<strong>KISS Automated PDF Linker:</strong> ';
-        echo 'Version conflict detected! Please deactivate the old version (v' . KAPL_VERSION . ') before using v3.0.0.';
-        echo '</p></div>';
-    } );
-    return; // Stop loading v3
-}
+if ( ! function_exists( 'kapl_migrate_legacy_v3_basename' ) ) {
+    /**
+     * Migrate legacy suffixed v3 basename entries to the canonical plugin basename
+     * across both multisite network activation and single-site activation options.
+     *
+     * @param string $legacy_file    Absolute path to kiss-automated-pdf-linker-v3.php.
+     * @param string $canonical_file Absolute path to kiss-automated-pdf-linker.php.
+     * @return bool True if no migration was needed or all needed migrations succeeded; false if a write failed.
+     */
+    function kapl_migrate_legacy_v3_basename( string $legacy_file, string $canonical_file ): bool {
+        if ( ! function_exists( 'plugin_basename' ) ) {
+            return false;
+        }
 
-// Include PSR-4 autoloader
-$autoloader_path = plugin_dir_path( __FILE__ ) . 'src/autoloader.php';
-if ( ! file_exists( $autoloader_path ) ) {
-    add_action( 'admin_notices', function() {
-        echo '<div class="notice notice-error"><p>';
-        echo '<strong>KISS Automated PDF Linker:</strong> ';
-        echo 'Autoloader file missing. Please reinstall the plugin.';
-        echo '</p></div>';
-    } );
-    return;
-}
-require_once $autoloader_path;
+        $old_basename = plugin_basename( $legacy_file );
+        $new_basename = plugin_basename( $canonical_file );
 
-// Include the Plugin Update Checker
-$update_checker_path = plugin_dir_path( __FILE__ ) . 'lib/plugin-update-checker/plugin-update-checker.php';
-if ( file_exists( $update_checker_path ) ) {
-    require $update_checker_path;
+        if ( '' === $old_basename || '' === $new_basename || $old_basename === $new_basename ) {
+            return true;
+        }
 
-    if ( class_exists( 'YahnisElsts\PluginUpdateChecker\v5\PucFactory' ) ) {
-        $myUpdateChecker = \YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker(
-            'https://github.com/kissplugins/automated-pdf-linker',
-            __FILE__,
-            'kiss-automated-pdf-linker'
-        );
-        $myUpdateChecker->setBranch( 'main' );
+        $escape = static function ( string $value ): string {
+            return function_exists( 'esc_html' )
+                ? esc_html( $value )
+                : htmlspecialchars( $value, ENT_QUOTES, 'UTF-8' );
+        };
+
+        $all_ok = true;
+
+        // 1. Multisite network-activated plugins (active_sitewide_plugins).
+        if (
+            function_exists( 'is_multisite' ) &&
+            is_multisite() &&
+            function_exists( 'get_site_option' ) &&
+            function_exists( 'update_site_option' )
+        ) {
+            $network_plugins = get_site_option( 'active_sitewide_plugins', [] );
+            if ( is_array( $network_plugins ) && array_key_exists( $old_basename, $network_plugins ) ) {
+                $updated_network = $network_plugins;
+                if ( ! array_key_exists( $new_basename, $updated_network ) ) {
+                    $updated_network[ $new_basename ] = $updated_network[ $old_basename ];
+                }
+                unset( $updated_network[ $old_basename ] );
+
+                $saved = update_site_option( 'active_sitewide_plugins', $updated_network );
+                if ( ! $saved ) {
+                    $after = get_site_option( 'active_sitewide_plugins', [] );
+                    if ( is_array( $after ) && array_key_exists( $old_basename, $after ) ) {
+                        $all_ok = false;
+                        error_log(
+                            sprintf(
+                                'KAPL: Failed to migrate network-active basename "%s" to "%s" in active_sitewide_plugins. Please reactivate KISS Automated PDF Linker in Network Admin -> Plugins.',
+                                $old_basename,
+                                $new_basename
+                            )
+                        );
+                        if ( function_exists( 'add_action' ) ) {
+                            add_action(
+                                'network_admin_notices',
+                                static function () use ( $old_basename, $new_basename, $escape ): void {
+                                    echo '<div class="notice notice-warning"><p>';
+                                    echo '<strong>KISS Automated PDF Linker:</strong> ';
+                                    echo 'Automatic network activation migration from <code>' . $escape( $old_basename ) . '</code> to <code>' . $escape( $new_basename ) . '</code> failed. ';
+                                    echo 'Please open <strong>Network Admin &rarr; Plugins</strong> and reactivate <strong>KISS Automated PDF Linker</strong> to prevent deactivation.';
+                                    echo '</p></div>';
+                                }
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Site-level active plugins (active_plugins).
+        if ( function_exists( 'get_option' ) && function_exists( 'update_option' ) ) {
+            $active_plugins = get_option( 'active_plugins', [] );
+            if ( is_array( $active_plugins ) && in_array( $old_basename, $active_plugins, true ) ) {
+                $updated_active = [];
+                foreach ( $active_plugins as $plugin_file ) {
+                    $updated_active[] = ( $plugin_file === $old_basename ) ? $new_basename : $plugin_file;
+                }
+                $updated_active = array_values( array_unique( $updated_active ) );
+                sort( $updated_active );
+
+                $saved = update_option( 'active_plugins', $updated_active );
+                if ( ! $saved ) {
+                    $after = get_option( 'active_plugins', [] );
+                    if ( is_array( $after ) && in_array( $old_basename, $after, true ) ) {
+                        $all_ok = false;
+                        error_log(
+                            sprintf(
+                                'KAPL: Failed to migrate active basename "%s" to "%s" in active_plugins. Please reactivate KISS Automated PDF Linker in Plugins.',
+                                $old_basename,
+                                $new_basename
+                            )
+                        );
+                        if ( function_exists( 'add_action' ) ) {
+                            add_action(
+                                'admin_notices',
+                                static function () use ( $old_basename, $new_basename, $escape ): void {
+                                    echo '<div class="notice notice-warning"><p>';
+                                    echo '<strong>KISS Automated PDF Linker:</strong> ';
+                                    echo 'Automatic plugin activation migration from <code>' . $escape( $old_basename ) . '</code> to <code>' . $escape( $new_basename ) . '</code> failed. ';
+                                    echo 'Please open <strong>Plugins</strong> and reactivate <strong>KISS Automated PDF Linker</strong> to prevent deactivation.';
+                                    echo '</p></div>';
+                                }
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        return $all_ok;
     }
 }
 
-// Use the new namespaced classes
-use KissPlugins\AutomatedPdfLinker\Core\Plugin;
-use KissPlugins\AutomatedPdfLinker\Core\Activator;
-use KissPlugins\AutomatedPdfLinker\Core\Deactivator;
+$kapl_canonical_file = __DIR__ . '/kiss-automated-pdf-linker.php';
+kapl_migrate_legacy_v3_basename( __FILE__, $kapl_canonical_file );
 
-/**
- * Initialize the plugin.
- *
- * @since 3.0.0
- */
-function kapl_init_plugin(): void {
-    Plugin::get_instance( __FILE__ );
-}
-
-// Initialize plugin after WordPress is loaded
-add_action( 'plugins_loaded', 'kapl_init_plugin' );
-
-/**
- * Plugin activation hook.
- *
- * @since 3.0.0
- */
-function kapl_activate_plugin(): void {
-    Activator::activate();
-}
-register_activation_hook( __FILE__, 'kapl_activate_plugin' );
-
-/**
- * Plugin deactivation hook.
- *
- * @since 3.0.0
- */
-function kapl_deactivate_plugin(): void {
-    Deactivator::deactivate();
-}
-register_deactivation_hook( __FILE__, 'kapl_deactivate_plugin' );
-
-// Backward compatibility constants for any external code that might reference them
-if ( ! defined( 'KAPL_VERSION' ) ) {
-    define( 'KAPL_VERSION', '3.1.13' );
-}
-if ( ! defined( 'KAPL_PLUGIN_DIR' ) ) {
-    define( 'KAPL_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
-}
-if ( ! defined( 'KAPL_PLUGIN_URL' ) ) {
-    define( 'KAPL_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-}
-if ( ! defined( 'KAPL_SETTINGS_OPTION_NAME' ) ) {
-    define( 'KAPL_SETTINGS_OPTION_NAME', 'kapl_settings' );
-}
-if ( ! defined( 'KAPL_INDEX_OPTION_NAME' ) ) {
-    define( 'KAPL_INDEX_OPTION_NAME', 'kapl_pdf_index' );
-}
-if ( ! defined( 'KAPL_SIMILARITY_THRESHOLD' ) ) {
-    define( 'KAPL_SIMILARITY_THRESHOLD', 50 );
-}
-if ( ! defined( 'KAPL_SHORTCODE_TAG' ) ) {
-    define( 'KAPL_SHORTCODE_TAG', 'kiss_pdf' );
-}
-if ( ! defined( 'KAPL_SETTINGS_SLUG' ) ) {
-    define( 'KAPL_SETTINGS_SLUG', 'kiss-pdf-linker-settings' );
-}
-if ( ! defined( 'KAPL_INDEX_FILE_PATH' ) ) {
-    define( 'KAPL_INDEX_FILE_PATH', KAPL_PLUGIN_DIR . 'pdf-index.json' );
+if ( file_exists( $kapl_canonical_file ) ) {
+    require_once $kapl_canonical_file;
 }

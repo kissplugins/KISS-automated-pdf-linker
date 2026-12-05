@@ -53,8 +53,8 @@ if ( ! defined( 'ABSPATH' ) ) {
         echo "<p><strong>Plugin Directory:</strong> {$plugin_dir}</p>";
         
         $files_to_check = [
-            'kiss-automated-pdf-linker.php' => 'Old v2 Plugin File',
-            'kiss-automated-pdf-linker-v3.php' => 'New v3 Plugin File',
+            'kiss-automated-pdf-linker.php' => 'Main Plugin File',
+            'kiss-automated-pdf-linker-v3.php' => 'Legacy v3 Compatibility Shim',
             'vendor/autoload.php' => 'Autoloader',
             'src/Core/Plugin.php' => 'Main Plugin Class',
             'src/Admin/SelfTest.php' => 'SelfTest Class',
@@ -148,7 +148,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                 echo '<p class="success">✅ Plugin class exists</p>';
                 
                 // Try to get instance (this might fail if not properly initialized)
-                $plugin_file = $plugin_dir . '/kiss-automated-pdf-linker-v3.php';
+                $plugin_file = $plugin_dir . '/kiss-automated-pdf-linker.php';
                 $plugin = \KissPlugins\AutomatedPdfLinker\Core\Plugin::get_instance( $plugin_file );
                 echo '<p class="success">✅ Plugin instance created</p>';
                 echo '<p>Plugin version: ' . $plugin->get_version() . '</p>';
@@ -218,14 +218,14 @@ if ( ! defined( 'ABSPATH' ) ) {
         <h2>7. Recommendations</h2>
         <h3>To Fix Plugin Conflicts:</h3>
         <ol>
-            <li><strong>Deactivate the old version:</strong> Go to Plugins → Installed Plugins and deactivate "KISS Automated PDF Linker" (the one without v3.0.0)</li>
-            <li><strong>Activate the new version:</strong> Activate "KISS Automated PDF Linker" v3.0.0</li>
-            <li><strong>Optional:</strong> Delete the old <code>kiss-automated-pdf-linker.php</code> file</li>
+            <li><strong>Keep the canonical entry point:</strong> Ensure <code>kiss-automated-pdf-linker.php</code> (v3.1.13) is present and active under Plugins → Installed Plugins as "KISS Automated PDF Linker (PSR4)"</li>
+            <li><strong>Legacy shim compatibility:</strong> <code>kiss-automated-pdf-linker-v3.php</code> is a headerless compatibility shim that automatically migrates existing v3.x activations to <code>kiss-automated-pdf-linker.php</code>; do <strong>not</strong> delete <code>kiss-automated-pdf-linker.php</code></li>
+            <li><strong>Check for duplicate copies:</strong> Ensure no duplicate plugin directory is installed alongside this folder</li>
         </ol>
         
         <h3>To Fix Self-Test Issues:</h3>
         <ol>
-            <li>Ensure only v3.0.0 is active</li>
+            <li>Ensure <code>kiss-automated-pdf-linker.php</code> (v3.1.13) is the active plugin entry point</li>
             <li>Check file permissions on the plugin directory</li>
             <li>Try deactivating and reactivating the plugin</li>
             <li>Check for PHP errors in your error log</li>

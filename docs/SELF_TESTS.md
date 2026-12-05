@@ -137,7 +137,7 @@ Summary: 9/11 tests passed (81.8% success rate)
 ## Troubleshooting Failed Tests
 
 ### **Plugin Initialization Failures**
-- Check for PHP version compatibility (requires 7.4+)
+- Check for PHP version compatibility (requires 8.0+)
 - Verify WordPress version (requires 5.2+)
 - Ensure no plugin conflicts
 

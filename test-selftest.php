@@ -34,7 +34,7 @@ if ( class_exists( 'KissPlugins\\AutomatedPdfLinker\\Admin\\SelfTest' ) ) {
 
 // Try to run self-tests
 try {
-    $plugin_file = plugin_dir_path( __FILE__ ) . 'kiss-automated-pdf-linker-v3.php';
+    $plugin_file = plugin_dir_path( __FILE__ ) . 'kiss-automated-pdf-linker.php';
     $plugin = \KissPlugins\AutomatedPdfLinker\Core\Plugin::get_instance( $plugin_file );
     echo "✅ Plugin instance created\n";
     
