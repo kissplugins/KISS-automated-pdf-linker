@@ -53,8 +53,8 @@ if ( ! defined( 'ABSPATH' ) ) {
         echo "<p><strong>Plugin Directory:</strong> {$plugin_dir}</p>";
         
         $files_to_check = [
-            'kiss-automated-pdf-linker.php' => 'Old v2 Plugin File',
-            'kiss-automated-pdf-linker-v3.php' => 'New v3 Plugin File',
+            'kiss-automated-pdf-linker.php' => 'Main Plugin File',
+            'kiss-automated-pdf-linker-v3.php' => 'Legacy v3 Compatibility Shim',
             'vendor/autoload.php' => 'Autoloader',
             'src/Core/Plugin.php' => 'Main Plugin Class',
             'src/Admin/SelfTest.php' => 'SelfTest Class',
@@ -148,7 +148,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                 echo '<p class="success">✅ Plugin class exists</p>';
                 
                 // Try to get instance (this might fail if not properly initialized)
-                $plugin_file = $plugin_dir . '/kiss-automated-pdf-linker-v3.php';
+                $plugin_file = $plugin_dir . '/kiss-automated-pdf-linker.php';
                 $plugin = \KissPlugins\AutomatedPdfLinker\Core\Plugin::get_instance( $plugin_file );
                 echo '<p class="success">✅ Plugin instance created</p>';
                 echo '<p>Plugin version: ' . $plugin->get_version() . '</p>';

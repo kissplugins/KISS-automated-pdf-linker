@@ -146,14 +146,14 @@ class PluginIntegrationTest extends TestCase {
      * @return void
      */
     public function test_plugin_service_getters(): void {
-        // Test all service getters return valid instances
+        // Test public service getters and container-resolved services
         $this->assertNotNull( $this->plugin->get_logger() );
         $this->assertNotNull( $this->plugin->get_cache_manager() );
         $this->assertNotNull( $this->plugin->get_index_builder() );
         $this->assertNotNull( $this->plugin->get_settings() );
-        $this->assertNotNull( $this->plugin->get_admin_menu() );
-        $this->assertNotNull( $this->plugin->get_self_test_page() );
-        $this->assertNotNull( $this->plugin->get_shortcode() );
+        $this->assertNotNull( $this->plugin->resolve( 'admin_menu' ) );
+        $this->assertNotNull( $this->plugin->resolve( 'self_test_page' ) );
+        $this->assertNotNull( $this->plugin->resolve( 'shortcode' ) );
     }
 
     /**
@@ -256,41 +256,49 @@ class PluginIntegrationTest extends TestCase {
      * @return void
      */
     public function test_full_workflow_integration(): void {
-        // Create a temporary directory with test files
-        $test_dir = sys_get_temp_dir() . '/kapl_integration_test_' . uniqid();
+        // Create an upload-relative test directory under the stubbed uploads basedir.
+        $upload_dir = wp_upload_dir();
+        $slug       = 'kapl_integration_test_' . str_replace( '.', '', uniqid( '', true ) );
+        $test_dir   = rtrim( $upload_dir['basedir'], '/\\' ) . '/' . $slug;
         mkdir( $test_dir, 0755, true );
-        
+
         // Create test PDF files
         file_put_contents( $test_dir . '/document1.pdf', 'Test content 1' );
         file_put_contents( $test_dir . '/document2.pdf', 'Test content 2' );
-        
+
         try {
-            // Test full workflow: scan -> build index -> search
+            // Test full workflow: scan -> build index -> read -> stats -> clear
             $index_builder = $this->plugin->get_index_builder();
-            
+
             // Build index
-            $build_result = $index_builder->build_index( [ $test_dir ] );
-            $this->assertTrue( $build_result );
-            
+            $build_result = $index_builder->build_index( [ $slug ] );
+            $this->assertSame( 2, $build_result );
+
             // Get current index
-            $current_index = $index_builder->get_current_index();
+            $current_index = $index_builder->get_index();
             $this->assertNotNull( $current_index );
             $this->assertCount( 2, $current_index );
-            
-            // Test statistics
-            $stats = $index_builder->get_index_statistics();
-            $this->assertEquals( 2, $stats['total_files'] );
-            $this->assertGreaterThan( 0, $stats['total_size'] );
-            
+
+            // Test actual 3-key statistics shape returned by IndexBuilder::get_index_stats()
+            $stats = $index_builder->get_index_stats();
+            $this->assertSame(
+                [
+                    'total_files' => 2,
+                    'status'      => 'ready',
+                    'message'     => 'Index contains 2 PDF files.',
+                ],
+                $stats
+            );
+
             // Clean up index
             $clear_result = $index_builder->clear_index();
             $this->assertTrue( $clear_result );
-            
+
         } finally {
             // Clean up test directory
-            unlink( $test_dir . '/document1.pdf' );
-            unlink( $test_dir . '/document2.pdf' );
-            rmdir( $test_dir );
+            @unlink( $test_dir . '/document1.pdf' );
+            @unlink( $test_dir . '/document2.pdf' );
+            @rmdir( $test_dir );
         }
     }
 }
