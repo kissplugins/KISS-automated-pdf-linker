@@ -191,37 +191,43 @@ class CacheManager {
      * @return bool True on success, false on failure.
      */
     public function clear_index(): bool {
-        $result = true;
-
-        if ( function_exists( 'delete_option' ) ) {
-            $had_db_option = function_exists( 'get_option' ) && null !== \get_option( self::INDEX_OPTION_NAME, null );
-            $deleted_main  = \delete_option( self::INDEX_OPTION_NAME );
-            if ( $had_db_option && ! $deleted_main ) {
-                $still_exists = function_exists( 'get_option' ) && null !== \get_option( self::INDEX_OPTION_NAME, null );
-                if ( $still_exists ) {
-                    $result = false;
-                }
-            }
-            \delete_option( self::INDEX_OPTION_NAME . '_compressed' );
-            \delete_option( self::INDEX_OPTION_NAME . '_file_storage' );
-        }
-
         $upload_path = $this->get_uploads_index_file_path();
-        if ( null !== $upload_path && file_exists( $upload_path ) ) {
-            $file_result = @unlink( $upload_path );
-            $result      = $result && $file_result;
-        }
 
-        if ( $this->can_use_legacy_plugin_file() ) {
-            $legacy_path = $this->get_legacy_index_file_path();
-            if ( $legacy_path !== $upload_path && file_exists( $legacy_path ) ) {
-                $legacy_result = @unlink( $legacy_path );
-                $result        = $result && $legacy_result;
+        return $this->with_file_storage_lock(
+            $upload_path,
+            function () use ( $upload_path ): bool {
+                $result = true;
+
+                if ( function_exists( 'delete_option' ) ) {
+                    $had_db_option = function_exists( 'get_option' ) && null !== \get_option( self::INDEX_OPTION_NAME, null );
+                    $deleted_main  = \delete_option( self::INDEX_OPTION_NAME );
+                    if ( $had_db_option && ! $deleted_main ) {
+                        $still_exists = function_exists( 'get_option' ) && null !== \get_option( self::INDEX_OPTION_NAME, null );
+                        if ( $still_exists ) {
+                            $result = false;
+                        }
+                    }
+                    \delete_option( self::INDEX_OPTION_NAME . '_compressed' );
+                    \delete_option( self::INDEX_OPTION_NAME . '_file_storage' );
+                }
+
+                if ( null !== $upload_path && file_exists( $upload_path ) ) {
+                    $file_result = @unlink( $upload_path );
+                    $result      = $result && $file_result;
+                }
+
+                if ( $this->can_use_legacy_plugin_file() ) {
+                    $legacy_path = $this->get_legacy_index_file_path();
+                    if ( $legacy_path !== $upload_path && file_exists( $legacy_path ) ) {
+                        $legacy_result = @unlink( $legacy_path );
+                        $result        = $result && $legacy_result;
+                    }
+                }
+
+                $this->logger->info( 'PDF index cleared from cache.' );
+                return $result;
             }
-        }
-
-        $this->logger->info( 'PDF index cleared from cache.' );
-        return $result;
+        );
     }
 
     /**
@@ -427,37 +433,77 @@ class CacheManager {
             return false;
         }
 
-        $tmp_path      = $file_path . '.tmp.' . getmypid() . '.' . str_replace( '.', '', uniqid( '', true ) );
-        $bytes_written = @file_put_contents( $tmp_path, $json_data, LOCK_EX );
-        if ( false === $bytes_written ) {
-            @unlink( $tmp_path );
-            $this->logger->error( "Failed to write temporary index file: {$tmp_path}", true );
-            return false;
-        }
-
-        if ( ! @rename( $tmp_path, $file_path ) ) {
-            @unlink( $tmp_path );
-            $this->logger->error( "Failed to atomically publish index file to: {$file_path}", true );
-            return false;
-        }
-
-        $this->logger->info( "Wrote {$bytes_written} bytes to index file: {$file_path}" );
-
-        // Persist file-storage flag if WordPress options are available.
-        if ( function_exists( 'update_option' ) ) {
-            $already_flagged = function_exists( 'get_option' ) && (bool) \get_option( self::INDEX_OPTION_NAME . '_file_storage', false );
-            if ( ! $already_flagged ) {
-                $flag_ok = \update_option( self::INDEX_OPTION_NAME . '_file_storage', true, 'no' );
-                if ( ! $flag_ok && ! ( function_exists( 'get_option' ) && (bool) \get_option( self::INDEX_OPTION_NAME . '_file_storage', false ) ) ) {
-                    $db_error   = $this->get_wpdb_last_error();
-                    $err_detail = '' !== $db_error ? " DB error: {$db_error}" : '';
-                    $this->logger->error( "Wrote fallback index file, but failed to persist file storage flag.{$err_detail}", true );
+        return $this->with_file_storage_lock(
+            $file_path,
+            function () use ( $file_path, $json_data ): bool {
+                $tmp_path      = $file_path . '.tmp.' . getmypid() . '.' . str_replace( '.', '', uniqid( '', true ) );
+                $bytes_written = @file_put_contents( $tmp_path, $json_data, LOCK_EX );
+                if ( false === $bytes_written ) {
+                    @unlink( $tmp_path );
+                    $this->logger->error( "Failed to write temporary index file: {$tmp_path}", true );
                     return false;
+                }
+
+                if ( ! @rename( $tmp_path, $file_path ) ) {
+                    @unlink( $tmp_path );
+                    $this->logger->error( "Failed to atomically publish index file to: {$file_path}", true );
+                    return false;
+                }
+
+                $this->logger->info( "Wrote {$bytes_written} bytes to index file: {$file_path}" );
+
+                // Persist file-storage flag if WordPress options are available.
+                if ( function_exists( 'update_option' ) ) {
+                    $already_flagged = function_exists( 'get_option' ) && (bool) \get_option( self::INDEX_OPTION_NAME . '_file_storage', false );
+                    if ( ! $already_flagged ) {
+                        $flag_ok = \update_option( self::INDEX_OPTION_NAME . '_file_storage', true, 'no' );
+                        if ( ! $flag_ok && ! ( function_exists( 'get_option' ) && (bool) \get_option( self::INDEX_OPTION_NAME . '_file_storage', false ) ) ) {
+                            $db_error   = $this->get_wpdb_last_error();
+                            $err_detail = '' !== $db_error ? " DB error: {$db_error}" : '';
+                            $this->logger->error( "Wrote fallback index file, but failed to persist file storage flag.{$err_detail}", true );
+                            return false;
+                        }
+                    }
+                }
+
+                return true;
+            }
+        );
+    }
+
+    /**
+     * Coordinate fallback file-storage writes and explicit clears with an advisory lock
+     * on a sibling lockfile so concurrent clear_index() and save_index_to_file() calls
+     * cannot leave a truthy file-storage flag with a missing fallback file.
+     *
+     * @param string|null $target_file_path Target fallback index file path, if available.
+     * @param callable    $callback         Critical section returning bool.
+     * @return bool Result returned by $callback.
+     */
+    private function with_file_storage_lock( ?string $target_file_path, callable $callback ): bool {
+        $lock_handle = null;
+
+        if ( null !== $target_file_path ) {
+            $lock_dir = dirname( $target_file_path );
+            if ( is_dir( $lock_dir ) && is_writable( $lock_dir ) ) {
+                $lock_path   = $lock_dir . '/' . self::UPLOADS_INDEX_FILENAME . '.lock';
+                $lock_handle = @fopen( $lock_path, 'c' );
+                if ( is_resource( $lock_handle ) ) {
+                    @flock( $lock_handle, LOCK_EX );
+                } else {
+                    $lock_handle = null;
                 }
             }
         }
 
-        return true;
+        try {
+            return (bool) $callback();
+        } finally {
+            if ( is_resource( $lock_handle ) ) {
+                @flock( $lock_handle, LOCK_UN );
+                @fclose( $lock_handle );
+            }
+        }
     }
 
     /**

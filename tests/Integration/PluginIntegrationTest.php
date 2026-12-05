@@ -42,7 +42,7 @@ class PluginIntegrationTest extends TestCase {
      */
     protected function setUp(): void {
         // Mock plugin file path
-        $this->plugin_file = __DIR__ . '/../../kiss-automated-pdf-linker-v3.php';
+        $this->plugin_file = __DIR__ . '/../../kiss-automated-pdf-linker.php';
         
         // Get plugin instance
         $this->plugin = Plugin::get_instance( $this->plugin_file );
