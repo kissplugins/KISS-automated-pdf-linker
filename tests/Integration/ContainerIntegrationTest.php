@@ -76,8 +76,17 @@ class ContainerIntegrationTest extends TestCase {
             $normalizer 
         );
         
-        // Test parameters
-        $this->assertTrue( $this->container->has( 'plugin_version' ) );
+        // Test registered configuration parameters (resolved via container call injection)
+        $params = $this->container->call(
+            function( $plugin_version, $plugin_file ) {
+                return [
+                    'plugin_version' => $plugin_version,
+                    'plugin_file'    => $plugin_file,
+                ];
+            }
+        );
+        $this->assertNotEmpty( $params['plugin_version'] );
+        $this->assertSame( 'kiss-automated-pdf-linker.php', basename( (string) $params['plugin_file'] ) );
     }
 
     /**
@@ -205,19 +214,22 @@ class ContainerIntegrationTest extends TestCase {
      * @return void
      */
     public function test_container_method_calling_with_dependency_injection(): void {
-        // Create a test callable that requires dependencies
-        $test_callable = function( $logger, $cache_manager ) {
+        // Create a test callable that requires typed dependencies
+        $test_callable = function(
+            \KissPlugins\AutomatedPdfLinker\Utils\Logger $logger,
+            \KissPlugins\AutomatedPdfLinker\Services\CacheManager $cache_manager
+        ) {
             return [
-                'logger_class' => get_class( $logger ),
-                'cache_manager_class' => get_class( $cache_manager )
+                'logger_class'        => get_class( $logger ),
+                'cache_manager_class' => get_class( $cache_manager ),
             ];
         };
         
         $result = $this->container->call( $test_callable );
         
         $this->assertIsArray( $result );
-        $this->assertStringContains( 'Logger', $result['logger_class'] );
-        $this->assertStringContains( 'CacheManager', $result['cache_manager_class'] );
+        $this->assertStringContainsString( 'Logger', $result['logger_class'] );
+        $this->assertStringContainsString( 'CacheManager', $result['cache_manager_class'] );
     }
 
     /**

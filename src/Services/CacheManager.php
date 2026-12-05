@@ -488,10 +488,14 @@ class CacheManager {
             if ( is_dir( $lock_dir ) && is_writable( $lock_dir ) ) {
                 $lock_path   = $lock_dir . '/' . self::UPLOADS_INDEX_FILENAME . '.lock';
                 $lock_handle = @fopen( $lock_path, 'c' );
-                if ( is_resource( $lock_handle ) ) {
-                    @flock( $lock_handle, LOCK_EX );
-                } else {
-                    $lock_handle = null;
+                if ( ! is_resource( $lock_handle ) ) {
+                    $this->logger->error( "Failed to open file-storage lockfile: {$lock_path}", true );
+                    return false;
+                }
+                if ( ! @flock( $lock_handle, LOCK_EX ) ) {
+                    @fclose( $lock_handle );
+                    $this->logger->error( "Failed to acquire exclusive file-storage lock: {$lock_path}", true );
+                    return false;
                 }
             }
         }
