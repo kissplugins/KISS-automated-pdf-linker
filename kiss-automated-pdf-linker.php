@@ -3,7 +3,7 @@
  * Plugin Name:       KISS Automated PDF Linker
  * Plugin URI:        https://example.com/plugins/kiss-automated-pdf-linker/
  * Description:       Scans selected upload directories for PDF files and provides a shortcode [kiss_pdf name="filename"] to link to them using fuzzy matching.
- * Version:           2.1.0
+ * Version:           2.1.1
  * Requires at least: 5.2
  * Requires PHP:      7.4  // Increased requirement due to RecursiveDirectoryIterator usage
  * Author:            KISS / Neochrome, Inc.
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ==========================================================================
 
 /** @var string Plugin version. */
-define( 'KAPL_VERSION', '2.1.0' );
+define( 'KAPL_VERSION', '2.1.1' );
 /** @var string Plugin directory path. */
 define( 'KAPL_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 /** @var string Plugin directory URL. */
@@ -612,9 +612,33 @@ function kapl_update_pdf_index( array $index_data ) {
 		return false; // Failed to encode
 	}
 
+	// WordPress update_option() returns false when the stored value is identical to the new value.
+	// Treat an unchanged JSON payload as success rather than a database save failure.
+	$existing_json = get_option( KAPL_INDEX_OPTION_NAME, null );
+	if ( $existing_json === $index_json ) {
+		return true;
+	}
+
 	// Use update_option, which handles adding or updating.
-    // Set 'autoload' to 'no' to prevent loading this potentially large option on every page load.
-	return update_option( KAPL_INDEX_OPTION_NAME, $index_json, 'no' );
+	// Set 'autoload' to 'no' to prevent loading this potentially large option on every page load.
+	$updated = update_option( KAPL_INDEX_OPTION_NAME, $index_json, 'no' );
+
+	if ( ! $updated ) {
+		global $wpdb;
+		$db_error = ( is_object( $wpdb ) && isset( $wpdb->last_error ) && '' !== $wpdb->last_error )
+			? $wpdb->last_error
+			: 'none';
+		error_log(
+			sprintf(
+				'KAPL: Failed to save PDF index option (%s). Payload size: %d bytes. wpdb last_error: %s',
+				KAPL_INDEX_OPTION_NAME,
+				strlen( $index_json ),
+				$db_error
+			)
+		);
+	}
+
+	return $updated;
 }
 
 
@@ -771,8 +795,6 @@ function kapl_normalize_filename( $filename ) {
 
     // 5 ‑ trim stray leading/trailing dashes.
     $filename = trim( $filename, '-' );
-
-    error_log("KAPL: Normalized filename: " . $filename);
 
     return $filename;
 }
